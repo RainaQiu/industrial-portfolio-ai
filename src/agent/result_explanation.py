@@ -10,6 +10,7 @@ from src.agent.presentation import format_lease_term
 
 LLMGenerator = Callable[[str, dict[str, Any]], Optional[dict[str, Any]]]
 REQUIRED_LLM_FIELDS = ("headline", "why_it_matters", "recommended_action")
+DEEPSEEK_MAX_TOKENS = 4096
 
 
 class ExplanationUnavailable(RuntimeError):
@@ -85,7 +86,7 @@ def generate_with_deepseek(
             ],
             response_format={"type": "json_object"},
             temperature=0.1,
-            max_tokens=220,
+            max_tokens=DEEPSEEK_MAX_TOKENS,
         )
         return json.loads(response.choices[0].message.content or "{}")
     except Exception:

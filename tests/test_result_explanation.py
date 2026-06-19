@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import pytest
 
-from src.agent.result_explanation import ExplanationUnavailable, explain_tool_result
+from src.agent.result_explanation import (
+    DEEPSEEK_MAX_TOKENS,
+    ExplanationUnavailable,
+    explain_tool_result,
+)
 
 
 LEASE_RESULT = {
@@ -23,6 +27,10 @@ LEASE_RESULT = {
     "metrics": {"returned_count": 5},
     "warnings": [],
 }
+
+
+def test_deepseek_token_budget_leaves_room_for_reasoning_and_json():
+    assert DEEPSEEK_MAX_TOKENS >= 4096
 
 
 def test_missing_llm_explanation_is_not_replaced_with_a_template():
