@@ -26,6 +26,8 @@ def test_streamlit_entrypoint_is_safe_and_wires_required_controls():
     assert "format_result_rows" in source
     assert "Technical details" in source
     assert "Structured result" not in source
+    assert 'width="stretch"' not in source
+    assert "use_container_width=True" in source
 
     secrets_example = app_path.parent / ".streamlit" / "secrets.toml.example"
     assert secrets_example.exists()

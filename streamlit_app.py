@@ -292,7 +292,7 @@ def _render_result(response: dict[str, Any] | None) -> None:
     if rows:
         st.dataframe(
             pd.DataFrame(format_result_rows(result["tool_name"], rows)),
-            width="stretch",
+            use_container_width=True,
             hide_index=True,
         )
 
@@ -320,7 +320,7 @@ with header_action:
     st.button(
         "New conversation",
         icon=":material/refresh:",
-        width="stretch",
+        use_container_width=True,
         on_click=_clear_conversation,
         disabled=not st.session_state.messages,
     )
@@ -362,7 +362,7 @@ with chat_column:
                     query,
                     key=f"suggestion_{index}",
                     icon=icon,
-                    width="stretch",
+                    use_container_width=True,
                     help=label,
                     disabled=portfolio.empty,
                 ):
