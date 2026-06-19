@@ -22,3 +22,11 @@ def test_streamlit_entrypoint_is_safe_and_wires_required_controls():
     assert "What is the implied value of IND-0001?" in source
     assert "Compare IND-0001 and IND-0002." in source
     assert "Ask a question, e.g. value IND-0001" in source
+    assert "DEEPSEEK_API_KEY" in source
+    assert "format_result_rows" in source
+    assert "Technical details" in source
+    assert "Structured result" not in source
+
+    secrets_example = app_path.parent / ".streamlit" / "secrets.toml.example"
+    assert secrets_example.exists()
+    assert 'DEEPSEEK_API_KEY = "paste-your-key-here"' in secrets_example.read_text(encoding="utf-8")

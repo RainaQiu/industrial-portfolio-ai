@@ -5,6 +5,14 @@ import json
 from src.agent.conversation import process_message
 
 
+def _business_explainer(_question, _result):
+    return {
+        "headline": "Portfolio attention required",
+        "why_it_matters": "The result may affect near-term property income.",
+        "recommended_action": "Review the supporting asset assumptions with the portfolio team.",
+    }
+
+
 def test_valuation_request_asks_for_missing_asset_id(sample_portfolio):
     response = process_message("What is the implied value?", sample_portfolio)
 
@@ -21,6 +29,7 @@ def test_follow_up_completes_pending_valuation(sample_portfolio):
         "IND-0001",
         sample_portfolio,
         pending=first["pending"],
+        llm_explainer=_business_explainer,
     )
 
     assert second["status"] == "complete"
@@ -35,6 +44,7 @@ def test_comparison_collects_two_asset_ids_across_turns(sample_portfolio):
         "with IND-0002",
         sample_portfolio,
         pending=first["pending"],
+        llm_explainer=_business_explainer,
     )
 
     assert first["parse"]["missing_fields"] == ["asset_ids"]
@@ -77,6 +87,7 @@ def test_llm_fallback_can_select_a_tool_but_not_supply_an_answer(sample_portfoli
         "How much is the second property worth?",
         sample_portfolio,
         llm_parser=fake_llm_parser,
+        llm_explainer=_business_explainer,
     )
 
     assert response["status"] == "complete"
@@ -94,9 +105,37 @@ def test_all_rule_based_intents_return_json_serializable_results(sample_portfoli
         "Compare IND-0001 and IND-0002",
     ]
 
-    responses = [process_message(question, sample_portfolio) for question in questions]
+    responses = [
+        process_message(question, sample_portfolio, llm_explainer=_business_explainer)
+        for question in questions
+    ]
 
     assert all(response["status"] == "complete" for response in responses)
     assert responses[0]["parse"]["arguments"]["top_k"] == 3
     for response in responses:
         json.dumps(response)
+
+
+def test_completed_answer_explains_business_impact(sample_portfolio):
+    response = process_message(
+        "Which assets have the highest lease risk?",
+        sample_portfolio,
+        llm_explainer=_business_explainer,
+    )
+
+    assert response["status"] == "complete"
+    assert "Why this matters" in response["answer"]
+    assert "Suggested next step" in response["answer"]
+    assert "risk score" not in response["answer"].lower()
+
+
+def test_completed_analysis_reports_when_ai_service_is_unavailable(sample_portfolio):
+    response = process_message(
+        "Which assets have the highest lease risk?",
+        sample_portfolio,
+        llm_explainer=lambda _question, _result: None,
+    )
+
+    assert response["status"] == "ai_unavailable"
+    assert response["tool_result"]["tool_name"] == "rank_lease_risk"
+    assert "AI explanation service is temporarily unavailable" in response["answer"]

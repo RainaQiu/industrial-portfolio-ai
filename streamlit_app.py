@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -8,7 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from src.agent.conversation import process_message
-from src.agent.presentation import safe_markdown
+from src.agent.presentation import format_result_rows, safe_markdown
 from src.analytics.portfolio_tools import load_portfolio
 
 
@@ -26,14 +27,14 @@ SUGGESTED_QUERIES = [
 METRIC_LABELS = {
     "asset_id": "Asset",
     "asset_count": "Assets",
-    "returned_count": "Results",
+    "returned_count": "Assets reviewed",
     "missing_count": "Missing",
     "submarket": "Submarket",
     "total_sqft": "Total sqft",
     "total_noi": "Total NOI",
     "avg_vacancy_rate": "Avg vacancy",
-    "avg_wale": "Avg WALE",
-    "avg_rent_reversion_pct": "Avg reversion",
+    "avg_wale": "Average lease term",
+    "avg_rent_reversion_pct": "Average rent upside",
     "total_implied_asset_value": "Portfolio value",
     "noi": "NOI",
     "cap_rate": "Cap rate",
@@ -156,6 +157,7 @@ st.markdown(
     [data-testid="stChatInput"]:focus-within { border-color: var(--green); }
     [data-testid="stDataFrame"] { border: 1px solid var(--line); border-radius: 4px; }
     [data-testid="stAlert"] { border-radius: 5px; }
+    .ai-source { color: var(--green); font-size: 0.78rem; font-weight: 650; margin-bottom: 0.8rem; }
     @media (max-width: 800px) {
         .block-container { padding: 1.2rem 1rem 1.5rem; }
         h1 { font-size: 1.65rem !important; }
@@ -176,6 +178,22 @@ st.markdown(
 @st.cache_data(show_spinner=False)
 def _portfolio(path: str) -> pd.DataFrame:
     return load_portfolio(path)
+
+
+def _configure_deepseek() -> None:
+    try:
+        key = st.secrets["DEEPSEEK_API_KEY"]
+    except Exception:
+        key = None
+    if key:
+        os.environ["DEEPSEEK_API_KEY"] = str(key)
+        for setting in ("DEEPSEEK_MODEL", "DEEPSEEK_BASE_URL"):
+            try:
+                value = st.secrets.get(setting)
+            except Exception:
+                value = None
+            if value:
+                os.environ[setting] = str(value)
 
 
 def _init_state() -> None:
@@ -212,6 +230,8 @@ def _submit(message: str, portfolio: pd.DataFrame) -> None:
     elif response["status"] == "complete":
         st.session_state.pending = None
         st.session_state.latest_result = response
+    elif response["status"] == "ai_unavailable":
+        st.session_state.pending = None
 
 
 def _metric_value(key: str, value: Any) -> str:
@@ -223,6 +243,8 @@ def _metric_value(key: str, value: Any) -> str:
         return f"${float(value):,.2f}"
     if key in {"avg_vacancy_rate", "avg_rent_reversion_pct", "cap_rate"}:
         return f"{float(value):.1%}"
+    if key == "avg_wale":
+        return f"{float(value):.1f} years"
     if key == "total_sqft":
         return f"{int(value):,}"
     if isinstance(value, float):
@@ -246,7 +268,15 @@ def _render_result(response: dict[str, Any] | None) -> None:
         return
 
     result = response["tool_result"]
-    st.caption(result["summary"])
+    explanation = response["explanation"]
+    st.markdown(f"#### {safe_markdown(explanation['headline'])}")
+    st.markdown('<p class="ai-source">Explained by DeepSeek</p>', unsafe_allow_html=True)
+    st.markdown(safe_markdown(explanation["fact"]))
+    st.markdown("**Why this matters**")
+    st.markdown(safe_markdown(explanation["why_it_matters"]))
+    st.markdown("**Suggested next step**")
+    st.markdown(safe_markdown(explanation["recommended_action"]))
+    st.divider()
     metrics = result.get("metrics", {})
     if metrics:
         metric_items = list(metrics.items())
@@ -260,12 +290,17 @@ def _render_result(response: dict[str, Any] | None) -> None:
 
     rows = result.get("rows", [])
     if rows:
-        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+        st.dataframe(
+            pd.DataFrame(format_result_rows(result["tool_name"], rows)),
+            width="stretch",
+            hide_index=True,
+        )
 
-    with st.expander("Structured result"):
+    with st.expander("Technical details"):
         st.code(json.dumps(result, indent=2), language="json")
 
 
+_configure_deepseek()
 _init_state()
 
 try:

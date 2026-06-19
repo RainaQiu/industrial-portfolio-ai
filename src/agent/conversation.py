@@ -6,8 +6,14 @@ from typing import Any, Callable, Optional
 
 import pandas as pd
 
-from src.agent.agent_runner import SUBMARKETS, _render_grounded_answer
+from src.agent.agent_runner import SUBMARKETS
 from src.agent.llm_fallback import parse_with_openai
+from src.agent.result_explanation import (
+    ExplanationUnavailable,
+    LLMGenerator,
+    explain_tool_result,
+    explanation_to_markdown,
+)
 from src.analytics.portfolio_tools import (
     compare_assets,
     get_implied_value,
@@ -187,6 +193,7 @@ def process_message(
     data: pd.DataFrame | str | Path = "data/processed/portfolio_features.csv",
     pending: dict[str, Any] | None = None,
     llm_parser: LLMParser | None = None,
+    llm_explainer: LLMGenerator | None = None,
 ) -> dict[str, Any]:
     parsed = parse_message(message, pending=pending, llm_parser=llm_parser)
     if parsed["missing_fields"]:
@@ -205,15 +212,26 @@ def process_message(
 
     tool = TOOL_REGISTRY[parsed["tool_name"]]
     tool_result = tool(data, **parsed["arguments"])
-    route = {
-        "intent": parsed["intent"],
-        "tool_name": parsed["tool_name"],
-        "arguments": parsed["arguments"],
-    }
+    try:
+        explanation = explain_tool_result(
+            message,
+            parsed["intent"],
+            tool_result,
+            llm_generator=llm_explainer,
+        )
+    except ExplanationUnavailable:
+        return {
+            "status": "ai_unavailable",
+            "question": message,
+            "parse": parsed,
+            "tool_result": tool_result,
+            "answer": "The AI explanation service is temporarily unavailable. Please try again shortly.",
+        }
     return {
         "status": "complete",
         "question": message,
         "parse": parsed,
         "tool_result": tool_result,
-        "answer": _render_grounded_answer(message, route, tool_result),
+        "explanation": explanation,
+        "answer": explanation_to_markdown(explanation),
     }
